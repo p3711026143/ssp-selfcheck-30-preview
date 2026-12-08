@@ -1827,6 +1827,7 @@ details.infopanel.rich .ibody{padding:12px 14px 14px;display:grid;gap:12px} deta
 /* limited tries on a quiz (2026-11-14) */
 .qagree{margin:14px 0 6px;padding:12px 14px;border-radius:10px;border:2px solid var(--navy);background:#fff} .qagree-h{margin:0 0 8px;color:var(--navy)}
 .qagree label{display:flex;gap:12px;align-items:flex-start;cursor:pointer;font-size:16px;line-height:1.5;color:var(--ink)} .qagree input{flex:0 0 auto;width:26px;height:26px;margin:2px 0 0;accent-color:var(--navy);cursor:pointer}
+.qagree label+label{margin-top:14px;padding-top:12px;border-top:1px solid #ddd}
 .qagree-hint{margin:6px 0 0;font-size:14px;color:var(--muted)} .qagree-hint[hidden]{display:none}
 .triesbox{margin:10px 0;padding:10px 14px;border-radius:10px;border:2px solid var(--line-2);background:#fff;font-weight:700;color:var(--navy);font-size:16px} .triesbox.none{border-color:var(--navy)} .triesbox p{margin:0 0 4px} .triesbox p:last-child{margin:0;font-weight:400}
 
@@ -4122,15 +4123,17 @@ Object.assign(BUILD,{
         missing.forEach(function(m){lk.appendChild(contBtn(T(m.t),function(){goTo(m.start);},'ghost'));});
         h.appendChild(lk);return;
       }
-      /* x_agree (2026-12-09): a tick that the rules were read and understood; Start works only when it is ticked */
+      /* x_agree (2026-12-09): ticks that the rules were read and understood (one text, or a list: one box each); Start works only
+         when every box is ticked */
       var agree=null,ahint=null;
       if(s.x_agree&&!Q.passed){agree=el('<div class="qagree" role="group">'+(s.x_agreeHeading?'<p class="qagree-h"><b>'+T(s.x_agreeHeading)+'</b></p>':'')+
-        '<label><input type="checkbox"'+(Q.agreed?' checked':'')+'><span>'+T(s.x_agree)+'</span></label></div>');h.appendChild(agree);
+        [].concat(s.x_agree).map(function(t){return '<label><input type="checkbox"'+(Q.agreed?' checked':'')+'><span>'+T(t)+'</span></label>';}).join('')+'</div>');h.appendChild(agree);
         if(s.x_agreeHint){ahint=el('<p class="qagree-hint" role="status">'+T(s.x_agreeHint)+'</p>');h.appendChild(ahint);}}
-      var a=actions(h),sb=contBtn(T(s.button)||U('startQuiz'),function(){if(agree&&!agree.querySelector('input').checked)return;start(false);},Q.passed?'ghost':undefined);a.appendChild(sb);
-      if(agree){var cb=agree.querySelector('input');
-        var sync=function(){sb.disabled=!cb.checked;if(ahint)ahint.hidden=cb.checked;};
-        cb.addEventListener('change',function(){if(cb.checked&&!Q.agreed){Q.agreed=new Date().toISOString().slice(0,10);reportAgreement(s.id);saveNow();}sync();});sync();}
+      var cbs=agree?[].slice.call(agree.querySelectorAll('input')):[],allOn=function(){return cbs.every(function(c){return c.checked;});};
+      var a=actions(h),sb=contBtn(T(s.button)||U('startQuiz'),function(){if(!allOn())return;start(false);},Q.passed?'ghost':undefined);a.appendChild(sb);
+      if(agree){
+        var sync=function(){var on=allOn();sb.disabled=!on;if(ahint)ahint.hidden=on;};
+        cbs.forEach(function(cb){cb.addEventListener('change',function(){if(allOn()&&!Q.agreed){Q.agreed=new Date().toISOString().slice(0,10);reportAgreement(s.id);saveNow();}sync();});});sync();}
       if(Q.passed)a.appendChild(contBtn(T(s['continue'])||U('cont'),next));
     }
     function start(resume){
@@ -6804,7 +6807,7 @@ window.addEventListener('resize',clBarH);window.addEventListener('load',clBarH);
 
 
 COURSE.reviewSheet="https://script.google.com/macros/s/AKfycbx5ytdUHl8PepmGOV02BoWL37g7uhVUnxN7YMKvlL85H3Ashe8Sx98be2LI5gApxkDK/exec";
-COURSE.reviewFree=true;
+COURSE.reviewFree=!/[?&]qa=learner(&|$)/.test(location.search);
 /* ---- Review comments (user, 2026-10-17): a comment box on every screen of a course under review ----
    Built in ONLY by build.py: in a --preview build (index.html) and in review.html beside a release build. Never in index.html of a
    release, never in the SCORM zip. Runs inside the engine's closure (S, cur, render, COURSE, LANG, T).
