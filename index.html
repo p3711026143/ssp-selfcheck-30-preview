@@ -2769,10 +2769,14 @@ function reportAgreement(id){
 }
 /* SCORM: report final score + per-question results. items:[{id,response,correct,weight}] */
 function reportScore(pct,passed,items,status){   /* status 'completed': a practice check, never pass or fail (2026-12-09) */
-  /* a pass is never taken back: a later lower attempt keeps the best score and the "passed" status */
+  /* a pass is never taken back. The LMS keeps the score of the passing try (user, 2026-12-09: 'the lms should get the score of the
+     passing try'): once passed, later tries change nothing; before a pass, the best failed try. A practice check keeps its best score. */
   if(window.SCORM&&SCORM.present){
-    if(SCORM.get('cmi.core.lesson_status')==='passed')passed=true;
-    var prevRaw=parseFloat(SCORM.get('cmi.core.score.raw'));if(!isNaN(prevRaw)&&prevRaw>pct)pct=prevRaw;
+    var wasPassed=SCORM.get('cmi.core.lesson_status')==='passed',prevRaw=parseFloat(SCORM.get('cmi.core.score.raw'));
+    if(wasPassed)passed=true;
+    if(status==='completed'){if(!isNaN(prevRaw)&&prevRaw>pct)pct=prevRaw;}
+    else if(wasPassed){if(!isNaN(prevRaw))pct=prevRaw;}
+    else if(!passed&&!isNaN(prevRaw)&&prevRaw>pct)pct=prevRaw;
   }
   st.finalPct=pct;st.finalPass=passed;
   if(!(window.SCORM&&SCORM.present))return;
@@ -4191,7 +4195,8 @@ Object.assign(BUILD,{
         var pct=Math.round(right/count*100),passed=pct>=pass&&!scMiss;   /* safety items are must-pass (client RL-8.2) */
         Q.hist.push(pct);Q.best=Math.max(Q.best||0,pct);Q.passed=Q.passed||passed;delete Q.run;
         if(passed&&SECIDX[String(s.section)]!==undefined)done[secIdx(s.section)]=true;   /* only a real lesson counts: a check outside the lesson list (a baseline check) fell back to slot 0 and showed '7 of 6 done' (reviewer, 2026-12-04) */
-        if(s.reportToLms!==false)reportScore(Q.best,Q.passed,results);
+        if(s.reportToLms!==false)reportScore(passed&&!Q.passPct?pct:(Q.passPct||Q.best),Q.passed,results);   /* the passing try's score (user, 2026-12-09) */
+        if(passed&&!Q.passPct)Q.passPct=pct;
         saveNow();   // the result is kept even if the learner closes the window on this screen
         h.innerHTML='<div class="kicker">'+T(s.kicker)+'</div><h2>'+(passed?U('quizPassed'):U('quizNotYet'))+'</h2>';
         h.appendChild(scorecardPct(pct,passed,pass,U('quizScoreLabel',{r:right,n:count}),passed?T(s.passText)||U('quizPassText'):(scMiss&&pct>=pass?U('quizSafetyMissed'):T(s.failText)||U('quizFailText',{p:pass,k:need,n:count})),right,count,!!s.safetyMustPass,U));
@@ -6816,6 +6821,7 @@ COURSE.reviewFree=!/[?&]qa=learner(&|$)/.test(location.search);
    team marks it Resolved in the sheet. A comment that cannot be sent yet waits in this browser and is sent when the line is back.
    Without a sheet: comments stay in this browser until the reviewer downloads them (CSV, opens in Excel) and sends the file. */
 (function(){
+if(/[?&]qa=learner(&|$)/.test(location.search))return;   /* a learner link (e.g. a fast-track test link, user 2026-12-09): no Comment button */
 var URL_=COURSE.reviewSheet||'',SHARED=!!URL_,KEY='ck-review-'+COURSE.id,QKEY=KEY+'-unsent',NAME='ck-review-name',BOM=String.fromCharCode(0xFEFF);
 var mine=[],remote=[],mem=false,net='',lastLoad=0,sending=false;   /* mine: this browser's comments (all of them without a sheet; the unsent ones with one) */
 try{mine=JSON.parse(localStorage.getItem(SHARED?QKEY:KEY)||'[]')||[];}catch(e){mem=true;}
